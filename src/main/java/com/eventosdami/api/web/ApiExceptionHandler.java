@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import com.eventosdami.api.error.ArchivoResumenInvalidoException;
+import com.eventosdami.api.error.MensajeResumenInvalidoException;
+import com.eventosdami.api.error.PublicacionResumenException;
 import com.eventosdami.api.error.RecursoNoEncontradoException;
 import com.eventosdami.api.error.ResumenNoEncontradoException;
 import com.eventosdami.api.error.ResumenYaExisteException;
@@ -52,6 +54,19 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(ArchivoResumenInvalidoException.class)
 	public ProblemDetail archivoInvalido(ArchivoResumenInvalidoException ex) {
 		return problema(HttpStatus.BAD_REQUEST, "Archivo inválido", ex.getMessage(), "/errores/archivo-invalido");
+	}
+
+	@ExceptionHandler(PublicacionResumenException.class)
+	public ProblemDetail publicacionFallida(PublicacionResumenException ex) {
+		log.error("No se pudo publicar el resumen en RabbitMQ", ex);
+		return problema(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de mensajería no disponible", ex.getMessage(),
+				"/errores/mensajeria-no-disponible");
+	}
+
+	@ExceptionHandler(MensajeResumenInvalidoException.class)
+	public ProblemDetail mensajeInvalido(MensajeResumenInvalidoException ex) {
+		return problema(HttpStatus.UNPROCESSABLE_ENTITY, "Resumen inválido", ex.getMessage(),
+				"/errores/resumen-invalido");
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
