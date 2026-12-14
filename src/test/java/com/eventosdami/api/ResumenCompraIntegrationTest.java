@@ -2,6 +2,7 @@ package com.eventosdami.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -35,7 +36,7 @@ import com.jayway.jsonpath.JsonPath;
  * reemplazarlo y eliminarlo. El bucket se sustituye por un doble en memoria;
  * no llama a AWS.
  */
-@SpringBootTest
+@SpringBootTest(properties = SeguridadDePrueba.JWKS)
 @AutoConfigureMockMvc
 class ResumenCompraIntegrationTest {
 
@@ -50,7 +51,7 @@ class ResumenCompraIntegrationTest {
 		long compraId = registrarCompra();
 
 		// 1. Genera el archivo PDF para guardarlo en el computador.
-		MvcResult generado = mockMvc.perform(get("/api/compras/{id}/resumen", compraId))
+		MvcResult generado = mockMvc.perform(get("/api/compras/{id}/resumen", compraId).with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(content().contentType(MediaType.APPLICATION_PDF))
 				.andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
@@ -61,23 +62,23 @@ class ResumenCompraIntegrationTest {
 		assertThat(pdf).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
 
 		// 2. Sube el resumen generado (sin enviar archivo) al almacenamiento.
-		mockMvc.perform(post("/api/compras/{id}/resumen", compraId))
+		mockMvc.perform(post("/api/compras/{id}/resumen", compraId).with(jwt()))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.compraId").value((int) compraId))
 				.andExpect(jsonPath("$.carpeta").value(String.valueOf(compraId)))
 				.andExpect(jsonPath("$.clave").value(compraId + "/resumen-compra-" + compraId + ".pdf"));
 
-		mockMvc.perform(get("/api/compras/{id}/resumen/info", compraId))
+		mockMvc.perform(get("/api/compras/{id}/resumen/info", compraId).with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.carpeta").value(String.valueOf(compraId)))
 				.andExpect(jsonPath("$.clave").value(compraId + "/resumen-compra-" + compraId + ".pdf"));
 
 		// Subir dos veces el mismo resumen no está permitido.
-		mockMvc.perform(post("/api/compras/{id}/resumen", compraId))
+		mockMvc.perform(post("/api/compras/{id}/resumen", compraId).with(jwt()))
 				.andExpect(status().isConflict());
 
 		// 3. Descarga el resumen almacenado.
-		byte[] descargado = mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId))
+		byte[] descargado = mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId).with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(content().contentType(MediaType.APPLICATION_PDF))
 				.andReturn()
@@ -96,26 +97,26 @@ class ResumenCompraIntegrationTest {
 				.with(peticion -> {
 					peticion.setMethod("PUT");
 					return peticion;
-				}))
+				}).with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.tamanio").value(corregido.length));
 
-		assertThat(mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId))
+		assertThat(mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId).with(jwt()))
 				.andExpect(status().isOk())
 				.andReturn()
 				.getResponse()
 				.getContentAsByteArray()).isEqualTo(corregido);
 
 		// 5. Elimina el resumen.
-		mockMvc.perform(delete("/api/compras/{id}/resumen", compraId))
+		mockMvc.perform(delete("/api/compras/{id}/resumen", compraId).with(jwt()))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId))
+		mockMvc.perform(get("/api/compras/{id}/resumen/s3", compraId).with(jwt()))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.title").value("Resumen no encontrado"));
 
 		// El resumen se puede volver a generar desde la compra registrada.
-		mockMvc.perform(get("/api/compras/{id}/resumen", compraId))
+		mockMvc.perform(get("/api/compras/{id}/resumen", compraId).with(jwt()))
 				.andExpect(status().isOk());
 	}
 
@@ -125,7 +126,7 @@ class ResumenCompraIntegrationTest {
 
 		MvcResult compra = mockMvc.perform(post("/api/compras")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"eventoId\": %d, \"cantidad\": 3}".formatted(evento.getId())))
+				.content("{\"eventoId\": %d, \"cantidad\": 3}".formatted(evento.getId())).with(jwt()))
 				.andExpect(status().isCreated())
 				.andReturn();
 

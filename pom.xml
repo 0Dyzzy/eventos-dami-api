@@ -85,6 +85,23 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
+		<!-- Seguridad con OAuth2 / JWT (resource server) -->
+		<!-- El starter aporta la autoconfiguración que crea el JwtDecoder a partir de
+		     spring.security.oauth2.resourceserver.jwt.*; las librerías sueltas de
+		     spring-security-oauth2-* no bastan (no hay bean JwtDecoder). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
