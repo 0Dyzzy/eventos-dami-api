@@ -2,6 +2,7 @@ package com.eventosdami.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -26,7 +27,7 @@ import com.eventosdami.api.repository.EventoRepository;
  * Prueba el flujo completo contra la base de datos real (H2 en memoria):
  * crear evento -> listarlo -> comprar entradas -> verificar persistencia.
  */
-@SpringBootTest
+@SpringBootTest(properties = SeguridadDePrueba.JWKS)
 @AutoConfigureMockMvc
 class FlujoCompraIntegrationTest {
 
@@ -53,7 +54,7 @@ class FlujoCompraIntegrationTest {
 
 		mockMvc.perform(post("/api/eventos")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body))
+				.content(body).with(jwt()))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.nombre").value(nombre));
 
@@ -65,7 +66,7 @@ class FlujoCompraIntegrationTest {
 		assertThat(evento.getFecha()).isEqualTo(LocalDateTime.of(2030, 5, 20, 20, 0));
 		assertThat(evento.getPrecio()).isEqualByComparingTo("12500.50");
 
-		mockMvc.perform(get("/api/eventos"))
+		mockMvc.perform(get("/api/eventos").with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.nombre == '%s')].precio".formatted(nombre)).value(12500.50));
 
@@ -75,7 +76,7 @@ class FlujoCompraIntegrationTest {
 
 		mockMvc.perform(post("/api/compras")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(compraBody))
+				.content(compraBody).with(jwt()))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", startsWith("/api/compras/")))
 				.andExpect(jsonPath("$.id").isNumber())
@@ -95,7 +96,7 @@ class FlujoCompraIntegrationTest {
 					assertThat(compra.getPrecioTotal()).isEqualByComparingTo("37501.50");
 				});
 
-		mockMvc.perform(get("/api/eventos/{id}", evento.getId()))
+		mockMvc.perform(get("/api/eventos/{id}", evento.getId()).with(jwt()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.entradasDisponibles").value(97));
 	}
