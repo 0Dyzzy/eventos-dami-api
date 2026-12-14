@@ -47,6 +47,6 @@ jobs:
               -e AWS_ACCESS_KEY_ID='${{ secrets.AWS_ACCESS_KEY_ID }}' \
               -e AWS_SECRET_ACCESS_KEY='${{ secrets.AWS_SECRET_ACCESS_KEY }}' \
               -e AWS_SESSION_TOKEN='${{ secrets.AWS_SESSION_TOKEN }}' \
-              -e AZURE_B2C_CLIENT_ID='${{ vars.AZURE_B2C_CLIENT_ID }}' \
+              -e AZURE_B2C_ISSUER='${{ vars.AZURE_B2C_ISSUER || 'https://login.microsoftonline.com/1731e94d-b525-4550-a25e-5230f9c13449/v2.0' }}' \
               ${{ secrets.DOCKERHUB_USERNAME }}/my-app:latest
           EOF
