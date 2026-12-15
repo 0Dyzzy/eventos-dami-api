@@ -1,6 +1,6 @@
 # API de Eventos y Compras
 
-API REST en Spring Boot (Java 21) para publicar eventos y vender entradas.
+API REST en Spring Boot (Java 21) para publicar eventos y vender entradas. 
 
 ## Modelo de datos  
 
