@@ -54,7 +54,7 @@ class FlujoCompraIntegrationTest {
 
 		mockMvc.perform(post("/api/eventos")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body).with(jwt()))
+				.content(body).with(SeguridadDePrueba.admin()))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.nombre").value(nombre));
 
@@ -66,7 +66,7 @@ class FlujoCompraIntegrationTest {
 		assertThat(evento.getFecha()).isEqualTo(LocalDateTime.of(2030, 5, 20, 20, 0));
 		assertThat(evento.getPrecio()).isEqualByComparingTo("12500.50");
 
-		mockMvc.perform(get("/api/eventos").with(jwt()))
+		mockMvc.perform(get("/api/eventos").with(SeguridadDePrueba.admin()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.nombre == '%s')].precio".formatted(nombre)).value(12500.50));
 
@@ -76,7 +76,7 @@ class FlujoCompraIntegrationTest {
 
 		mockMvc.perform(post("/api/compras")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(compraBody).with(jwt()))
+				.content(compraBody).with(SeguridadDePrueba.admin()))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", startsWith("/api/compras/")))
 				.andExpect(jsonPath("$.id").isNumber())
@@ -96,7 +96,7 @@ class FlujoCompraIntegrationTest {
 					assertThat(compra.getPrecioTotal()).isEqualByComparingTo("37501.50");
 				});
 
-		mockMvc.perform(get("/api/eventos/{id}", evento.getId()).with(jwt()))
+		mockMvc.perform(get("/api/eventos/{id}", evento.getId()).with(SeguridadDePrueba.admin()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.entradasDisponibles").value(97));
 	}
