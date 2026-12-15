@@ -72,7 +72,30 @@ class SeguridadApiIntegrationTest {
 
 	@Test
 	void conTokenValidoLaApiResponde() throws Exception {
-		mockMvc.perform(get("/api/eventos").with(jwt()))
+		mockMvc.perform(get("/api/eventos").with(SeguridadDePrueba.admin()))
+				.andExpect(status().isOk());
+	}
+
+	@Test
+	void clienteSoloPuedeDescargarElPdf() throws Exception {
+		// No puede listar eventos ni crear eventos.
+		mockMvc.perform(get("/api/eventos").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/eventos")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{}")
+				.with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isForbidden());
+
+		// El endpoint del PDF sí pasa la autorización; con una compra inexistente
+		// el controlador responde 404 (no 403).
+		mockMvc.perform(get("/api/compras/999999/resumen").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void adminPuedeAccederAlRestoDeEndpoints() throws Exception {
+		mockMvc.perform(get("/api/eventos").with(SeguridadDePrueba.admin()))
 				.andExpect(status().isOk());
 	}
 
