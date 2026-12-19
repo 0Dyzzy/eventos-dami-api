@@ -26,6 +26,17 @@ jobs:
         run: |
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/my-app:latest
 
+      - name: Validar credenciales de RabbitMQ
+        run: |
+          if [ -z '${{ vars.RABBITMQ_USER }}' ]; then
+            echo 'Falta la variable de repositorio RABBITMQ_USER' >&2
+            exit 1
+          fi
+          if [ -z '${{ secrets.RABBITMQ_PASSWORD }}' ]; then
+            echo 'Falta el secreto RABBITMQ_PASSWORD' >&2
+            exit 1
+          fi
+
       - name: Add SSH Key
         run: |
           mkdir -p ~/.ssh
@@ -37,8 +48,47 @@ jobs:
           ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ secrets.USER_SERVER }}@${{ secrets.EC2_HOST }} << 'EOF'
             echo ${{ secrets.DOCKERHUB_TOKEN }} | docker login -u ${{ secrets.DOCKERHUB_USERNAME }} --password-stdin
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/my-app:latest
+
+            # --- Red compartida entre my-app y rabbitmq ---
+            docker network create eventos-net 2>/dev/null || true
+
+            # --- RabbitMQ: contenedor en la misma EC2 ---
+            # El volumen rabbitmq-data conserva colas, exchanges y definiciones.
+            # --hostname rabbitmq fija el nombre de nodo (rabbit@rabbitmq) para que
+            # el volumen siga siendo válido al recrear el contenedor.
+            # El panel (15672) solo se publica en loopback: usar túnel SSH.
+            # AMQP (5672) no se publica al host: solo se accede por eventos-net.
+            docker rm -f rabbitmq 2>/dev/null || true
+            docker run -d --name rabbitmq --hostname rabbitmq \
+              --restart unless-stopped \
+              --network eventos-net \
+              -p 127.0.0.1:15672:15672 \
+              -e RABBITMQ_DEFAULT_USER='${{ vars.RABBITMQ_USER }}' \
+              -e RABBITMQ_DEFAULT_PASS='${{ secrets.RABBITMQ_PASSWORD }}' \
+              -v rabbitmq-data:/var/lib/rabbitmq \
+              --health-cmd "rabbitmq-diagnostics -q ping" \
+              --health-interval 10s \
+              --health-timeout 5s \
+              --health-retries 5 \
+              --health-start-period 10s \
+              rabbitmq:3.13-management
+
+            # Esperar a que RabbitMQ esté sano antes de arrancar la API (máx. 60 s)
+            for i in $(seq 1 30); do
+              estado=$(docker inspect -f '{{.State.Health.Status}}' rabbitmq)
+              [ "$estado" = "healthy" ] && break
+              sleep 2
+            done
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' rabbitmq)" != "healthy" ]; then
+              echo 'RabbitMQ no quedó sano; últimos logs:' >&2
+              docker logs --tail 50 rabbitmq >&2
+              exit 1
+            fi
+
+            # --- API ---
             docker stop my-app || true && docker rm my-app || true
             docker run -d --name my-app --restart unless-stopped -p 8080:8080 \
+              --network eventos-net \
               -e SPRING_DATASOURCE_URL='${{ vars.RDS_URL }}' \
               -e SPRING_DATASOURCE_USERNAME='${{ vars.RDS_USER }}' \
               -e SPRING_DATASOURCE_PASSWORD='${{ secrets.RDS_PASSWORD }}' \
@@ -48,10 +98,10 @@ jobs:
               -e AWS_SECRET_ACCESS_KEY='${{ secrets.AWS_SECRET_ACCESS_KEY }}' \
               -e AWS_SESSION_TOKEN='${{ secrets.AWS_SESSION_TOKEN }}' \
               -e AZURE_B2C_ISSUER='${{ vars.AZURE_B2C_ISSUER || 'https://login.microsoftonline.com/1731e94d-b525-4550-a25e-5230f9c13449/v2.0' }}' \
-              -e SPRING_RABBITMQ_HOST='${{ vars.SPRING_RABBITMQ_HOST || 'localhost' }}' \
+              -e SPRING_RABBITMQ_HOST='${{ vars.SPRING_RABBITMQ_HOST || 'rabbitmq' }}' \
               -e SPRING_RABBITMQ_PORT='${{ vars.SPRING_RABBITMQ_PORT || '5672' }}' \
-              -e SPRING_RABBITMQ_USERNAME='${{ vars.SPRING_RABBITMQ_USERNAME || 'guest' }}' \
-              -e SPRING_RABBITMQ_PASSWORD='${{ secrets.SPRING_RABBITMQ_PASSWORD || 'guest' }}' \
+              -e SPRING_RABBITMQ_USERNAME='${{ vars.RABBITMQ_USER }}' \
+              -e SPRING_RABBITMQ_PASSWORD='${{ secrets.RABBITMQ_PASSWORD }}' \
               -e SPRING_RABBITMQ_VIRTUAL_HOST='${{ vars.SPRING_RABBITMQ_VIRTUAL_HOST || '/' }}' \
               ${{ secrets.DOCKERHUB_USERNAME }}/my-app:latest
           EOF

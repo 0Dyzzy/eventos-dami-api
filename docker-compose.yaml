@@ -1,13 +1,17 @@
 services:
   rabbitmq:
-    image: rabbitmq:3-management
+    # Misma versión que en el despliegue de la EC2 (evita tags flotantes).
+    image: rabbitmq:3.13-management
     container_name: rabbitmq
+    hostname: rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+      # Credenciales propias (no guest). Deben coincidir con
+      # SPRING_RABBITMQ_USERNAME / SPRING_RABBITMQ_PASSWORD del .env local.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-eventos}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-eventos-dami-pass}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:

@@ -126,8 +126,51 @@ docker compose up -d                       # RabbitMQ (5672) + panel (15672)
 ./mvnw spring-boot:run                     # API en http://localhost:8080
 ```
 
-El panel de RabbitMQ queda en <http://localhost:15672> (`guest` / `guest`).
+El panel de RabbitMQ queda en <http://localhost:15672> (`eventos` /
+`eventos-dami-pass`, o los valores de `RABBITMQ_DEFAULT_USER` /
+`RABBITMQ_DEFAULT_PASS` si se sobreescriben en el `.env`).
 
 Las variables `SPRING_RABBITMQ_*` (host, puerto, usuario, clave y virtual host)
 se documentan en `.env.example`. En los tests no se usa un broker real: el
 listener no arranca y el publicador se sustituye por un doble en memoria.
+
+## Despliegue en EC2 (GitHub Actions)
+
+El workflow `.github/workflows/main.yml` (push a `main`) construye la imagen de la
+API, la publica en Docker Hub y por SSH levanta en la misma instancia EC2 dos
+contenedores sobre una red Docker compartida (`eventos-net`):
+
+```
+EC2
+├── red docker: eventos-net
+│   ├── rabbitmq  (rabbitmq:3.13-management, volumen rabbitmq-data,
+│   │              hostname fijo rabbitmq, --restart unless-stopped)
+│   └── my-app    (API, SPRING_RABBITMQ_HOST=rabbitmq, puerto 8080 publicado)
+└── panel de RabbitMQ: 127.0.0.1:15672 (solo loopback; ver por túnel SSH)
+```
+
+- **Red**: `my-app` resuelve el broker por el nombre de contenedor `rabbitmq`;
+  AMQP (5672) no se publica al host y no hace falta abrir ese puerto en el
+  Security Group.
+- **Credenciales**: se usan un usuario propio y una clave propia (no `guest`,
+  que RabbitMQ rechaza si la conexión no viene de loopback). En GitHub hay que
+  configurar la variable `RABBITMQ_USER` y el secreto `RABBITMQ_PASSWORD`; el
+  workflow falla temprano si faltan.
+- **Persistencia**: el volumen `rabbitmq-data` conserva colas, exchanges y
+  definiciones entre reinicios y redeploys. El contenedor se recrea en cada
+  deploy con `--hostname rabbitmq` para que el nodo (`rabbit@rabbitmq`) siga
+  apuntando al mismo directorio del volumen. `RABBITMQ_DEFAULT_USER/PASS` solo
+  se aplican al inicializar un volumen vacío; para cambiar la clave de un
+  volumen existente hay que hacerlo con `rabbitmqctl change_password`.
+- **Orden de arranque**: el pipeline espera a que RabbitMQ esté `healthy`
+  (`rabbitmq-diagnostics -q ping`) antes de arrancar `my-app`.
+- **Panel**: `docker run` publica 15672 solo en `127.0.0.1`; para abrirlo desde
+  tu equipo:
+
+  ```bash
+  ssh -L 15672:localhost:15672 <usuario>@<EC2_HOST>
+  # luego abrir http://localhost:15672
+  ```
+
+Si RabbitMQ no está disponible, la API responde `503` en `POST /api/compras/{id}/resumen`
+(gracias a `spring.rabbitmq.connection-timeout=3s`).
