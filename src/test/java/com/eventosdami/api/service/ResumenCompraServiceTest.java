@@ -27,6 +27,8 @@ import com.eventosdami.api.almacenamiento.AlmacenResumenes;
 import com.eventosdami.api.almacenamiento.ResumenAlmacenado;
 import com.eventosdami.api.error.ArchivoResumenInvalidoException;
 import com.eventosdami.api.error.RecursoNoEncontradoException;
+import com.eventosdami.api.mensajeria.PublicadorResumenes;
+import com.eventosdami.api.mensajeria.ResumenCompraMensaje;
 import com.eventosdami.api.resumen.GeneradorResumenCompra;
 import com.eventosdami.api.resumen.ResumenCompra;
 import com.eventosdami.api.web.dto.CompraResponse;
@@ -43,11 +45,14 @@ class ResumenCompraServiceTest {
 	@Mock
 	private AlmacenResumenes almacen;
 
+	@Mock
+	private PublicadorResumenes publicador;
+
 	private ResumenCompraService resumenService;
 
 	@BeforeEach
 	void setUp() {
-		resumenService = new ResumenCompraService(compraService, new GeneradorResumenCompra(), almacen,
+		resumenService = new ResumenCompraService(compraService, new GeneradorResumenCompra(), almacen, publicador,
 				DataSize.ofMegabytes(1));
 	}
 
@@ -59,51 +64,75 @@ class ResumenCompraServiceTest {
 
 		assertThat(resumen.nombreArchivo()).isEqualTo("resumen-compra-10.pdf");
 		assertThat(resumen.contenido()).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
+		verifyNoInteractions(almacen, publicador);
+	}
+
+	@Test
+	void publicaElResumenGeneradoCuandoNoSeEnviaArchivo() {
+		when(compraService.obtener(10L)).thenReturn(compra());
+
+		ResumenCompraMensaje mensaje = resumenService.publicar(10L, null);
+
+		ArgumentCaptor<ResumenCompraMensaje> capturado = ArgumentCaptor.forClass(ResumenCompraMensaje.class);
+		verify(publicador).publicar(capturado.capture());
+
+		assertThat(capturado.getValue()).isEqualTo(mensaje);
+		assertThat(mensaje.contenido()).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
+		assertThat(mensaje.compraId()).isEqualTo(10L);
+		assertThat(mensaje.nombreArchivo()).isEqualTo("resumen-compra-10.pdf");
+		assertThat(mensaje.tipoContenido()).isEqualTo("application/pdf");
+		assertThat(mensaje.tamanio()).isEqualTo(mensaje.contenido().length);
+		assertThat(mensaje.mensajeId()).isNotBlank();
+		assertThat(mensaje.fechaGeneracion()).isNotNull();
 		verifyNoInteractions(almacen);
 	}
 
 	@Test
-	void subeElResumenGeneradoCuandoNoSeEnviaArchivo() {
+	void elMensajeLlevaLosDatosDeLaCompra() {
 		when(compraService.obtener(10L)).thenReturn(compra());
-		when(almacen.subir(eq(10L), any(byte[].class))).thenReturn(almacenado());
 
-		resumenService.subir(10L, null);
+		ResumenCompraMensaje mensaje = resumenService.publicar(10L, PDF);
 
-		ArgumentCaptor<byte[]> contenido = ArgumentCaptor.forClass(byte[].class);
-		verify(almacen).subir(eq(10L), contenido.capture());
-		assertThat(contenido.getValue()).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
+		assertThat(mensaje.compra().eventoId()).isEqualTo(1L);
+		assertThat(mensaje.compra().eventoNombre()).isEqualTo("Concierto de Rock");
+		assertThat(mensaje.compra().eventoFecha()).isEqualTo(LocalDateTime.of(2030, 5, 20, 20, 0));
+		assertThat(mensaje.compra().cantidad()).isEqualTo(3);
+		assertThat(mensaje.compra().precioUnitario()).isEqualByComparingTo("15000.00");
+		assertThat(mensaje.compra().precioTotal()).isEqualByComparingTo("45000.00");
+		assertThat(mensaje.compra().fechaCompra()).isEqualTo(Instant.parse("2030-01-01T15:00:00Z"));
 	}
 
 	@Test
-	void subeElArchivoRecibido() {
+	void publicaElArchivoRecibidoSinTocarlo() {
 		when(compraService.obtener(10L)).thenReturn(compra());
-		when(almacen.subir(10L, PDF)).thenReturn(almacenado());
 
-		resumenService.subir(10L, PDF);
+		resumenService.publicar(10L, PDF);
 
-		verify(almacen).subir(10L, PDF);
+		ArgumentCaptor<ResumenCompraMensaje> capturado = ArgumentCaptor.forClass(ResumenCompraMensaje.class);
+		verify(publicador).publicar(capturado.capture());
+		assertThat(capturado.getValue().contenido()).isEqualTo(PDF);
 	}
 
 	@Test
 	void rechazaUnArchivoVacio() {
 		when(compraService.obtener(10L)).thenReturn(compra());
 
-		assertThatThrownBy(() -> resumenService.subir(10L, new byte[0]))
+		assertThatThrownBy(() -> resumenService.publicar(10L, new byte[0]))
 				.isInstanceOf(ArchivoResumenInvalidoException.class)
 				.hasMessageContaining("vacío");
 
-		verify(almacen, never()).subir(anyLong(), any(byte[].class));
+		verify(publicador, never()).publicar(any());
 	}
 
 	@Test
 	void rechazaUnArchivoQueNoEsPdf() {
 		when(compraService.obtener(10L)).thenReturn(compra());
 
-		assertThatThrownBy(() -> resumenService.subir(10L, "no soy un pdf".getBytes(StandardCharsets.UTF_8)))
+		assertThatThrownBy(() -> resumenService.publicar(10L, "no soy un pdf".getBytes(StandardCharsets.UTF_8)))
 				.isInstanceOf(ArchivoResumenInvalidoException.class)
 				.hasMessageContaining("PDF");
 
-		verify(almacen, never()).subir(anyLong(), any(byte[].class));
+		verify(publicador, never()).publicar(any());
 	}
 
 	@Test
@@ -113,20 +142,20 @@ class ResumenCompraServiceTest {
 		byte[] enorme = new byte[(int) DataSize.ofMegabytes(1).toBytes() + 1];
 		System.arraycopy("%PDF".getBytes(StandardCharsets.US_ASCII), 0, enorme, 0, 4);
 
-		assertThatThrownBy(() -> resumenService.subir(10L, enorme))
+		assertThatThrownBy(() -> resumenService.publicar(10L, enorme))
 				.isInstanceOf(ArchivoResumenInvalidoException.class)
 				.hasMessageContaining("tamaño máximo");
 	}
 
 	@Test
-	void noSubeNadaSiLaCompraNoExiste() {
+	void noPublicaNadaSiLaCompraNoExiste() {
 		when(compraService.obtener(99L))
 				.thenThrow(new RecursoNoEncontradoException("No existe una compra con id 99"));
 
-		assertThatThrownBy(() -> resumenService.subir(99L, PDF))
+		assertThatThrownBy(() -> resumenService.publicar(99L, PDF))
 				.isInstanceOf(RecursoNoEncontradoException.class);
 
-		verifyNoInteractions(almacen);
+		verifyNoInteractions(publicador, almacen);
 	}
 
 	@Test
