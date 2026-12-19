@@ -23,13 +23,13 @@ cambio posterior en el evento no altere los comprobantes ya emitidos.
 
 | Método | Ruta | Descripción | Rol |
 | --- | --- | --- | --- |
-| `GET` | `/api/eventos` | Lista los eventos disponibles (nombre, fecha, precio y stock). | ADMIN |
+| `GET` | `/api/eventos` | Lista los eventos disponibles (nombre, fecha, precio y stock). | ADMIN / CLIENTE |
 | `POST` | `/api/eventos` | Crea un evento y lo persiste en la base de datos. | ADMIN |
-| `GET` | `/api/eventos/{id}` | Obtiene un evento por id. | ADMIN |
-| `POST` | `/api/compras` | Compra entradas de un evento y devuelve el resumen. | ADMIN |
+| `GET` | `/api/eventos/{id}` | Obtiene un evento por id. | ADMIN / CLIENTE |
+| `POST` | `/api/compras` | Compra entradas de un evento y devuelve el resumen. | ADMIN / CLIENTE |
 | `GET` | `/api/compras/{id}` | Recupera una compra almacenada. | ADMIN |
 | `GET` | `/api/compras/{id}/resumen` | Genera el PDF del resumen y lo descarga. | ADMIN / CLIENTE |
-| `POST` | `/api/compras/{id}/resumen` | Publica el resumen en RabbitMQ (`202 Accepted`). | ADMIN |
+| `POST` | `/api/compras/{id}/resumen` | Publica el resumen en RabbitMQ (`202 Accepted`). | ADMIN / CLIENTE |
 | `GET` | `/api/compras/{id}/resumen/guardado` | Resumen ya guardado por el consumidor (`404` mientras no exista). | ADMIN / CLIENTE |
 | `GET` | `/api/compras/{id}/resumen/s3` | Descarga el PDF desde S3. | ADMIN / CLIENTE |
 | `GET` | `/api/compras/{id}/resumen/info` | Metadatos del PDF guardado en S3. | ADMIN |
@@ -44,9 +44,12 @@ Todos los endpoints salvo `/health` exigen un JWT válido emitido por Azure AD B
 un *resource server*: no maneja usuarios ni contraseñas, solo valida el encabezado
 `Authorization: Bearer <token>` (firma, `exp` y audiencia).
 
-Los roles salen del claim `extension_Role` (`ADMIN` / `CLIENTE`): un cliente solo
-puede descargar el PDF de un resumen y consultar el resumen ya guardado; el resto
-de los endpoints es exclusivo del administrador.
+Los roles salen del claim `extension_Role` (`ADMIN` / `CLIENTE`): un cliente puede
+ver la cartelera (`GET /api/eventos` y `/api/eventos/{id}`), comprar entradas
+(`POST /api/compras`) y generar, publicar, descargar y consultar el resumen de una
+compra (`/api/compras/{id}/resumen`, `/resumen/s3` y `/resumen/guardado`). La
+administración de eventos, la consulta de compras y el reemplazo/borrado de
+resúmenes es exclusiva del administrador.
 
 Configurar solo el issuer en el `.env` (ver `.env.example`):
 

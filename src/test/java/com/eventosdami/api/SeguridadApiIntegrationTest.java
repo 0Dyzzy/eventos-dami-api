@@ -3,6 +3,7 @@ package com.eventosdami.api;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -77,20 +78,47 @@ class SeguridadApiIntegrationTest {
 	}
 
 	@Test
-	void clienteSoloPuedeDescargarElPdf() throws Exception {
-		// No puede listar eventos ni crear eventos.
+	void clientePuedeVerLaCarteleraComprarYGenerarSuResumen() throws Exception {
+		// Ver la cartelera y un evento por id.
 		mockMvc.perform(get("/api/eventos").with(SeguridadDePrueba.cliente()))
-				.andExpect(status().isForbidden());
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/eventos/999999").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+
+		// Comprar entradas: con un evento inexistente el servicio responde 404,
+		// no 403, porque la petición pasó la autorización.
+		mockMvc.perform(post("/api/compras")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{ \"eventoId\": 999999, \"cantidad\": 1 }")
+				.with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+
+		// Generar el PDF y publicarlo para que el consumidor lo suba a S3.
+		mockMvc.perform(get("/api/compras/999999/resumen").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(post("/api/compras/999999/resumen").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+
+		// Descargar de S3 y consultar el resumen guardado.
+		mockMvc.perform(get("/api/compras/999999/resumen/s3").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/compras/999999/resumen/guardado").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void clienteNoPuedeAdministrarEventosNiResumenes() throws Exception {
 		mockMvc.perform(post("/api/eventos")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}")
 				.with(SeguridadDePrueba.cliente()))
 				.andExpect(status().isForbidden());
-
-		// El endpoint del PDF sí pasa la autorización; con una compra inexistente
-		// el controlador responde 404 (no 403).
-		mockMvc.perform(get("/api/compras/999999/resumen").with(SeguridadDePrueba.cliente()))
-				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/compras/1").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/compras/1/resumen/info").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(delete("/api/compras/1/resumen").with(SeguridadDePrueba.cliente()))
+				.andExpect(status().isForbidden());
 	}
 
 	@Test
