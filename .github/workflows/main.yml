@@ -48,5 +48,10 @@ jobs:
               -e AWS_SECRET_ACCESS_KEY='${{ secrets.AWS_SECRET_ACCESS_KEY }}' \
               -e AWS_SESSION_TOKEN='${{ secrets.AWS_SESSION_TOKEN }}' \
               -e AZURE_B2C_ISSUER='${{ vars.AZURE_B2C_ISSUER || 'https://login.microsoftonline.com/1731e94d-b525-4550-a25e-5230f9c13449/v2.0' }}' \
+              -e SPRING_RABBITMQ_HOST='${{ vars.SPRING_RABBITMQ_HOST || 'localhost' }}' \
+              -e SPRING_RABBITMQ_PORT='${{ vars.SPRING_RABBITMQ_PORT || '5672' }}' \
+              -e SPRING_RABBITMQ_USERNAME='${{ vars.SPRING_RABBITMQ_USERNAME || 'guest' }}' \
+              -e SPRING_RABBITMQ_PASSWORD='${{ secrets.SPRING_RABBITMQ_PASSWORD || 'guest' }}' \
+              -e SPRING_RABBITMQ_VIRTUAL_HOST='${{ vars.SPRING_RABBITMQ_VIRTUAL_HOST || '/' }}' \
               ${{ secrets.DOCKERHUB_USERNAME }}/my-app:latest
           EOF

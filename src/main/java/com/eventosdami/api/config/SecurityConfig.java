@@ -42,10 +42,12 @@ public class SecurityConfig {
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers("/health").permitAll()
-				// Un cliente solo puede descargar el PDF del resumen.
+				// Un cliente solo puede descargar el PDF del resumen y consultar el
+				// resumen que el consumidor ya guardó.
 				.requestMatchers(HttpMethod.GET,
 						"/api/compras/*/resumen",
-						"/api/compras/*/resumen/s3")
+						"/api/compras/*/resumen/s3",
+						"/api/compras/*/resumen/guardado")
 					.hasAnyRole("ADMIN", "CLIENTE")
 				// El resto de los endpoints es exclusivo del administrador.
 				.anyRequest().hasRole("ADMIN"))
