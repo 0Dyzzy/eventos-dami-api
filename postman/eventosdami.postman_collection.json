@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Eventos Dami API",
-    "description": "Colección de pruebas para la API de eventos y compras. Ejecutar en orden: Crear evento guarda {{eventoId}}, Comprar entradas guarda {{compraId}} y los endpoints de Resumen permiten generar el PDF, subirlo a S3, descargarlo, reemplazarlo y eliminarlo.",
+    "description": "Colección de pruebas para la API de eventos y compras. Ejecutar en orden: Crear evento guarda {{eventoId}}, Comprar entradas guarda {{compraId}} y el resumen se publica en RabbitMQ; el consumidor lo guarda en S3 y en la base de datos (consultar con 'Resumen - Consultar guardado' después de unos segundos).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -26,8 +26,12 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/health",
-          "host": ["{{baseUrl}}"],
-          "path": ["health"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
         }
       },
       "event": [
@@ -50,8 +54,13 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/eventos",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "eventos"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "eventos"
+          ]
         }
       },
       "event": [
@@ -83,8 +92,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/eventos",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "eventos"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "eventos"
+          ]
         }
       },
       "event": [
@@ -113,8 +127,14 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/eventos/{{eventoId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "eventos", "{{eventoId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "eventos",
+            "{{eventoId}}"
+          ]
         }
       },
       "event": [
@@ -146,8 +166,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/compras",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras"
+          ]
         }
       },
       "event": [
@@ -175,8 +200,14 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}"
+          ]
         }
       },
       "event": [
@@ -199,8 +230,15 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen"
+          ]
         },
         "description": "Genera el resumen de compra en PDF y lo entrega como archivo descargable (Content-Disposition: attachment). En Postman usar 'Save Response > Save to a file' para guardarlo en el computador."
       },
@@ -219,16 +257,23 @@
       ]
     },
     {
-      "name": "Resumen - Subir a S3 (sin archivo)",
+      "name": "Resumen - Publicar en RabbitMQ (202)",
       "request": {
         "method": "POST",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen"
+          ]
         },
-        "description": "Si no se envía el campo multipart 'archivo', el servidor genera el PDF desde la compra y lo sube al bucket. El resumen queda en la carpeta con el número del resumen: {{compraId}}/resumen-compra-{{compraId}}.pdf"
+        "description": "Publica el resumen en la cola de RabbitMQ. Si no se envía el campo multipart 'archivo', el servidor genera el PDF desde la compra. El consumidor lo sube a S3 y lo registra en resumenes_compra; el GET /resumen/guardado responde 404 hasta que lo procese."
       },
       "event": [
         {
@@ -237,20 +282,20 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.json();",
-              "pm.test('201 Created', () => pm.response.to.have.status(201));",
-              "pm.test('tiene Location', () => pm.response.to.have.header('Location'));",
-              "pm.test('se guarda en la carpeta del resumen', () => {",
-              "  const id = pm.collectionVariables.get('compraId');",
-              "  pm.expect(String(body.carpeta)).to.eql(String(id));",
-              "  pm.expect(body.clave).to.eql(id + '/resumen-compra-' + id + '.pdf');",
-              "});"
+              "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+              "pm.test('tiene Location al resumen guardado', () => pm.expect(pm.response.headers.get('Location')).to.eql('/api/compras/' + pm.collectionVariables.get('compraId') + '/resumen/guardado'));",
+              "pm.test('devuelve el id del mensaje y el estado', () => {",
+              "  pm.expect(body.estado).to.eql('EN_COLA');",
+              "  pm.expect(body.mensajeId).to.be.a('string');",
+              "});",
+              "pm.collectionVariables.set('mensajeId', body.mensajeId);"
             ]
           }
         }
       ]
     },
     {
-      "name": "Resumen - Subir archivo a S3",
+      "name": "Resumen - Publicar archivo en RabbitMQ (202)",
       "request": {
         "method": "POST",
         "header": [],
@@ -266,10 +311,17 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen"
+          ]
         },
-        "description": "Sube al bucket el PDF generado previamente. Seleccionar el archivo resumen-compra-<id>.pdf en el campo 'archivo'."
+        "description": "Publica en la cola el PDF enviado en el campo multipart 'archivo' (debe empezar con la firma %PDF y pesar menos de 10 MB)."
       },
       "event": [
         {
@@ -277,8 +329,49 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('201 Created', () => pm.response.to.have.status(201));",
-              "pm.test('devuelve la clave del objeto', () => pm.expect(pm.response.json().clave).to.include('resumen-compra-'));"
+              "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+              "pm.test('el mensaje queda en cola', () => pm.expect(pm.response.json().estado).to.eql('EN_COLA'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resumen - Consultar guardado",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen/guardado",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen",
+            "guardado"
+          ]
+        },
+        "description": "Resumen que el consumidor ya guardó en la base de datos. Responde 404 mientras el mensaje siga en la cola: vuelve a enviar la petición unos segundos después."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK o 404 si el consumidor aún no procesa el mensaje', () => pm.expect([200, 404]).to.include(pm.response.code));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.test('datos del resumen y referencia al PDF', () => {",
+              "    pm.expect(String(body.compraId)).to.eql(String(pm.collectionVariables.get('compraId')));",
+              "    pm.expect(body.bucket).to.be.a('string');",
+              "    pm.expect(body.clave).to.include('resumen-compra-');",
+              "    pm.expect(body.mensajeId).to.be.a('string');",
+              "  });",
+              "}"
             ]
           }
         }
@@ -291,8 +384,16 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen/s3",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen", "s3"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen",
+            "s3"
+          ]
         }
       },
       "event": [
@@ -325,8 +426,15 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen"
+          ]
         },
         "description": "Reemplaza el archivo guardado en S3. Si no se envía archivo, se regenera el PDF desde la compra."
       },
@@ -350,8 +458,15 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "{{compraId}}",
+            "resumen"
+          ]
         }
       },
       "event": [
@@ -367,15 +482,24 @@
       ]
     },
     {
-      "name": "Error - Resumen duplicado (409)",
+      "name": "Error - Resumen guardado inexistente (404)",
       "request": {
-        "method": "POST",
+        "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{baseUrl}}/api/compras/{{compraId}}/resumen",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras", "{{compraId}}", "resumen"]
-        }
+          "raw": "{{baseUrl}}/api/compras/999999/resumen/guardado",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras",
+            "999999",
+            "resumen",
+            "guardado"
+          ]
+        },
+        "description": "El resumen de una compra que nunca se publicó en la cola todavía no existe."
       },
       "event": [
         {
@@ -383,8 +507,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
-              "pm.test('título de error', () => pm.expect(pm.response.json().title).to.eql('El resumen ya existe'));"
+              "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+              "pm.test('título de error', () => pm.expect(pm.response.json().title).to.eql('Resumen no encontrado'));"
             ]
           }
         }
@@ -406,8 +530,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/compras",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras"
+          ]
         }
       },
       "event": [
@@ -439,8 +568,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/compras",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "compras"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "compras"
+          ]
         }
       },
       "event": [
@@ -472,8 +606,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/eventos",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "eventos"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "eventos"
+          ]
         }
       },
       "event": [

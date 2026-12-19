@@ -20,10 +20,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.eventosdami.api.almacenamiento.ResumenAlmacenado;
 import com.eventosdami.api.error.ArchivoResumenInvalidoException;
+import com.eventosdami.api.mensajeria.ResumenCompraMensaje;
 import com.eventosdami.api.resumen.ClaveResumen;
 import com.eventosdami.api.resumen.ResumenCompra;
+import com.eventosdami.api.service.ResumenCompraPersistenciaService;
 import com.eventosdami.api.service.ResumenCompraService;
 import com.eventosdami.api.web.dto.ResumenAlmacenadoResponse;
+import com.eventosdami.api.web.dto.ResumenEncoladoResponse;
+import com.eventosdami.api.web.dto.ResumenGuardadoResponse;
 
 /**
  * Administra el archivo de resumen de una compra.
@@ -31,12 +35,15 @@ import com.eventosdami.api.web.dto.ResumenAlmacenadoResponse;
  * <ul>
  * <li>{@code GET /api/compras/{id}/resumen}: genera el PDF y lo entrega como
  * archivo descargable (se puede guardar en el computador).</li>
- * <li>{@code POST /api/compras/{id}/resumen}: sube el resumen a S3.</li>
+ * <li>{@code POST /api/compras/{id}/resumen}: publica el resumen en la cola de
+ * RabbitMQ; el consumidor lo sube a S3 y lo guarda en la base de datos.</li>
+ * <li>{@code GET /api/compras/{id}/resumen/guardado}: resumen ya persistido por
+ * el consumidor.</li>
  * <li>{@code GET /api/compras/{id}/resumen/s3}: descarga el resumen desde S3.</li>
  * <li>{@code PUT /api/compras/{id}/resumen}: reemplaza el resumen en S3.</li>
  * <li>{@code DELETE /api/compras/{id}/resumen}: elimina el resumen de S3.</li>
  * <li>{@code GET /api/compras/{id}/resumen/info}: metadatos del resumen
- * guardado.</li>
+ * guardado en S3.</li>
  * </ul>
  */
 @RestController
@@ -45,8 +52,12 @@ public class ResumenCompraController {
 
 	private final ResumenCompraService resumenService;
 
-	public ResumenCompraController(ResumenCompraService resumenService) {
+	private final ResumenCompraPersistenciaService persistenciaService;
+
+	public ResumenCompraController(ResumenCompraService resumenService,
+			ResumenCompraPersistenciaService persistenciaService) {
 		this.resumenService = resumenService;
+		this.persistenciaService = persistenciaService;
 	}
 
 	/** Genera el resumen de la compra y lo descarga como archivo PDF. */
@@ -56,19 +67,29 @@ public class ResumenCompraController {
 	}
 
 	/**
-	 * Sube el resumen de la compra al bucket de S3. Acepta el archivo en el
-	 * campo multipart {@code archivo}; si no se envía, el PDF se genera a
-	 * partir de la compra registrada.
+	 * Publica el resumen en la cola de RabbitMQ y responde {@code 202 Accepted}.
+	 * Acepta el archivo en el campo multipart {@code archivo}; si no se envía,
+	 * el PDF se genera a partir de la compra registrada.
 	 */
 	@PostMapping
-	public ResponseEntity<ResumenAlmacenadoResponse> subir(@PathVariable Long id,
+	public ResponseEntity<ResumenEncoladoResponse> publicar(@PathVariable Long id,
 			@RequestParam(value = "archivo", required = false) MultipartFile archivo) {
 
-		ResumenAlmacenado resumen = resumenService.subir(id, leer(archivo));
+		ResumenCompraMensaje mensaje = resumenService.publicar(id, leer(archivo));
 
 		return ResponseEntity
-				.created(URI.create("/api/compras/" + id + "/resumen/s3"))
-				.body(ResumenAlmacenadoResponse.desde(id, resumen));
+				.accepted()
+				.location(URI.create("/api/compras/" + id + "/resumen/guardado"))
+				.body(ResumenEncoladoResponse.desde(mensaje));
+	}
+
+	/**
+	 * Resumen que el consumidor ya guardó en la base de datos. Responde
+	 * {@code 404} mientras el mensaje siga en la cola.
+	 */
+	@GetMapping(path = "/guardado")
+	public ResumenGuardadoResponse guardado(@PathVariable Long id) {
+		return ResumenGuardadoResponse.desde(persistenciaService.obtener(id));
 	}
 
 	/**
@@ -102,7 +123,7 @@ public class ResumenCompraController {
 		return ResponseEntity.noContent().build();
 	}
 
-	/** Metadatos del resumen guardado (bucket, carpeta, clave, tamaño, ETag y URL). */
+	/** Metadatos del resumen guardado en S3 (bucket, carpeta, clave, tamaño y URL). */
 	@GetMapping(path = "/info")
 	public ResumenAlmacenadoResponse info(@PathVariable Long id) {
 		return ResumenAlmacenadoResponse.desde(id, resumenService.obtener(id));
