@@ -3,7 +3,7 @@
 API REST en Spring Boot (Java 21) para publicar eventos y vender entradas. El
 resumen de cada compra se publica en RabbitMQ y un consumidor lo guarda en S3 y
 en la base de datos. Todos los endpoints (salvo `/health`) exigen un JWT de
-Azure AD B2C.
+Azure AD B2C. 
 
 ## Modelo de datos  
 
