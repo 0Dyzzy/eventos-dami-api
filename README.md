@@ -19,7 +19,7 @@ cambio posterior en el evento no altere los comprobantes ya emitidos.
 (el binario no se duplica en la base de datos) y tiene un índice único por
 `compra_id`.
 
-## Endpoints
+## Endpoints 
 
 | Método | Ruta | Descripción | Rol |
 | --- | --- | --- | --- |
